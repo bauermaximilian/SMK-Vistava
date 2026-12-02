@@ -5,15 +5,9 @@ import { RateLimiter } from "../../Dependencies/vistava.js/src/Shared/RateLimite
 import { SourceSegmented, SourceSegmentedContentRetriever } from "../../Dependencies/vistava.js/src/Shared/SourceSegmented.js";
 
 /**
- * @typedef {object} SourceSMKConfiguration Defines the configuration for the SMK extension.
- * @property {SourceSMKQueryLink[]} [links] A list of labelled query links to display instead of all artwork.
- */
-
-/**
- * @typedef {object} SourceSMKQueryLink
- * @property {string} label
- * @property {string} query
- * @property {boolean} [hidden]
+ * @typedef {SourceConfiguration & {
+ *    links:SourceSMKQueryLink[]|undefined
+ * }} SourceSMKConfiguration
  */
 
 const apiEndpoint = "https://api.smk.dk/api/v1/art/search";
@@ -22,72 +16,34 @@ const apiEndpoint = "https://api.smk.dk/api/v1/art/search";
  * @extends {SourceSegmented<SourceSMKConfiguration>}
  */
 export default class SourceSMK extends SourceSegmented {
-   get name() { return "SMK"; }
+   /**
+    * @typedef {import("../../Dependencies/vistava.js/src/Shared/Source.js")
+    * .SourceConfiguration} SourceConfiguration
+    */
+
+   /**
+    * @typedef {object} SourceSMKQueryLink
+    * @property {string} label
+    * @property {string} query
+    * @property {boolean} [hidden]
+    */
 
    /**
     * @override @protected
     * @param {string} query 
-    * @returns {QueryRetriever | QueryShortcutsRetriever}
+    * @returns {QueryRetriever}
     */
    createContentRetriever(query) {
-      if (QueryShortcutsRetriever.hasQueryShortcuts(this.configuration) && query === "") {
-         //@ts-ignore
-         return new QueryShortcutsRetriever(this.configuration?.links)
+      if (query.trim().length === 0 &&
+         this.configuration?.links != null &&
+         Array.isArray(this.configuration.links) && this.configuration.links.length > 0 &&
+         this.configuration.links?.every(e => typeof (e.label) === "string" && typeof (e.query) === "string") &&
+         this.configuration.links.filter(e => !e.hidden).length > 0) {
+         return new QueryRetriever(query, this.configuration?.links)
       } else {
-         return new QueryRetriever(query);
+         return new QueryRetriever(query, []);
       }
    }
-}
-
-class QueryShortcutsRetriever extends SourceSegmentedContentRetriever {   
-   get pageLength() { return this.#shortcuts.length; }
-   
-   /** @type {SourceSMKQueryLink[]} */
-   #shortcuts;
-
-   /**
-    * @typedef {import("../../Dependencies/vistava.js/src/Components/TileGrid/Shared/TileValue.js").TileValueInitializer
-    * } TileValueInitializer
-    */
-
-   /**
-    * @param {SourceSMKQueryLink[]} shortcuts 
-    */
-   constructor(shortcuts) {
-      super("");
-      this.#shortcuts = shortcuts;
-   }
-
-   /**
-    * @param {SourceSMKConfiguration?} configuration 
-    * @returns {boolean}
-    */
-   static hasQueryShortcuts(configuration) {
-      return configuration?.links != null &&
-         Array.isArray(configuration.links) && configuration.links.length > 0 &&
-         configuration.links?.every(e => typeof (e.label) === "string" && typeof (e.query) === "string") &&
-         configuration.links.filter(e => !e.hidden).length > 0;
-   }
-
-   /**
-    * @override
-    * @param {number?} [page]
-    * @returns {Promise<object[]>}
-    */
-   getPageTilesAsync(page) {
-      if (page === null || page === 0) {
-         return Promise.resolve(this.#shortcuts.filter(e => !e.hidden).map(this.#queryToTileValue));
-      } else {
-         return Promise.resolve([]);
-      }
-   }
-
-   /** @type {(query:SourceSMKQueryLink)=>TileValueInitializer} */
-   #queryToTileValue = query => ({
-      label: query.label,
-      queryTarget: query.query,
-      type: "ChildCollection"
-   });
 }
 
 class QueryRetriever extends SourceSegmentedContentRetriever {
@@ -102,6 +58,9 @@ class QueryRetriever extends SourceSegmentedContentRetriever {
    #userInput = null;
    /** @type {string} */
    #randomSeed = this.#generateRandomSeed();
+
+   /** @type {SourceSMKQueryLink[]} */
+   #links;
 
    /**
     * @typedef {object} ArtworkResponse
@@ -126,6 +85,45 @@ class QueryRetriever extends SourceSegmentedContentRetriever {
     * @property {string} title
     * @property {string} language
     */
+   
+   /**
+    * @typedef {import(
+    * "../../Dependencies/vistava.js/src/Components/TileGrid/Shared/TileValue.js")
+    * .TileValueInitializer} TileValueInitializer
+    */
+
+   /**
+    * @param {string} query
+    * @param {SourceSMKQueryLink[]} links
+    */   
+   constructor(query, links) {
+      super(query);
+      this.#links = links;
+   }
+
+   async getPrefixTilesAsync() {
+      /** @type {TileValueInitializer[]} */
+      let links = [];
+
+      for (let link of this.#links) {
+         if (!link.hidden) {
+            links.push({
+               label: link.label,
+               type: "LinkedCollection",
+               queryTarget: link.query
+            });
+         }
+      }
+
+      if (this.query.trim().length > 0) {
+         links.push({
+            type: "ParentCollection",
+            queryTarget: ""
+         });
+      }
+      
+      return links;
+   }
 
    /**
     * @override
