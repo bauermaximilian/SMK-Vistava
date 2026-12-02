@@ -3,30 +3,25 @@
    "configuration": {
       "name": "National Gallery of Denmark",
       "links": [
-         { 
-            "label": "All artwork",
-            "query": "*",
-            "hidden": true
+         {
+            "label": "Search...",
+            "query": "@userinput",
+            "hidden": false
          },
          {
             "label": "Jens Juel",
             "query": "Jens Juel",
-            "hidden": true
+            "hidden": false
          },
          {
             "label": "Christoffer Wilhelm Eckersberg",
             "query": "Christoffer Wilhelm Eckersberg",
-            "hidden": true
+            "hidden": false
          },
          {
             "label": "Martinus Rorbye",
             "query": "Martinus Rorbye",
-            "hidden": true
-         },
-         {
-            "label": "Search...",
-            "query": "@userinput",
-            "hidden": true
+            "hidden": false
          }
       ]
    }
